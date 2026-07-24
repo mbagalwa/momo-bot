@@ -1,0 +1,63 @@
+mode: paper
+initial_balance_usdt: 35.0
+pairs:
+  SAFUSDT: true
+  BTCUSDT: false
+  ETHUSDT: false
+  SOLUSDT: false
+  XRPUSDT: false
+strategy:
+  timeframe: 5min
+  klines_size: 150
+  ema_fast: 9
+  ema_slow: 21
+  ema_trend: 50            # filtre : achats seulement au-dessus de cette EMA
+  rsi_period: 14
+  rsi_oversold: 30
+  rsi_overbought: 70
+  macd_fast: 12
+  macd_slow: 26
+  macd_signal: 9
+  atr_period: 14
+  volume_period: 20
+  volume_factor: 1.2       # volume > 1,2× la moyenne pour confirmer un achat
+risk:
+  max_position_pct: 0.3
+  stop_loss_pct: 0.03      # utilisé seulement si use_atr: false (ou ATR indispo)
+  take_profit_pct: 0.05
+  use_atr: true            # SL/TP dynamiques selon la volatilité
+  atr_sl_mult: 2.0         # stop initial : entrée − 2×ATR
+  atr_tp_mult: 3.5         # take-profit : entrée + 3,5×ATR
+  trailing: true           # le stop suit le plus haut atteint
+  trail_atr_mult: 2.5
+  breakeven_after_pct: 0.02  # dès +2%, le stop ne repasse plus sous l'entrée
+  min_order_usdt: 5.0
+  trade_fee_pct: 0.002
+  max_open_positions: 3
+engine:
+  poll_seconds: 60
+market_making:
+  enabled: true
+  refresh_seconds: 15
+  pairs:
+    SAFUSDT:
+      capital_usdt: 20.0          # budget dédié au MM (≈ moitié USDT, moitié SAF)
+      spread_pct: 0.008           # spread total niveau 1 (0,8 %)
+      levels: 2                   # niveaux de quotes de chaque côté
+      level_step_pct: 0.004       # écart additionnel entre niveaux
+      order_size_usdt: 5.0        # taille de chaque ordre
+      requote_threshold_pct: 0.002  # requote si le mid bouge de plus de 0,2 %
+      target_base_pct: 0.5        # inventaire cible : 50 % en SAF
+      max_inventory_pct: 0.75     # au-delà : plus d'achats (resp. ventes)
+      inventory_skew: 1.0         # intensité du recentrage d'inventaire
+      maker_fee_pct: 0.002        # frais maker Coinstore (à vérifier pour SAFUSDT)
+      max_daily_loss_usdt: 3.0    # perte jour max → arrêt auto jusqu'à minuit UTC
+      volatility_pause_pct: 0.03  # pause si le prix bouge de 3 %…
+      volatility_window_s: 300    # …sur 5 minutes
+      price_decimals: 6
+      qty_decimals: 2
+web:
+  host: 127.0.0.1
+  port: 8000
+telegram:
+  report_hours: 6   # rapport d'évolution automatique toutes les N heures (0 = off)

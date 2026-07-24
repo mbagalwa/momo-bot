@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coinstore Bot — Dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117; --card: #161b22; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e;
+    --green: #3fb950; --red: #f85149; --blue: #58a6ff; --yellow: #d29922;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; padding: 20px; }
+  h1 { font-size: 1.3rem; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: .85rem; margin-bottom: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .card .label { color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; }
+  .card .value { font-size: 1.4rem; font-weight: 600; margin-top: 4px; }
+  section { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  section h2 { font-size: .95rem; margin-bottom: 12px; color: var(--blue); }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  .pos { color: var(--green); } .neg { color: var(--red); } .muted { color: var(--muted); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: .72rem; font-weight: 600; }
+  .badge.buy { background: rgba(63,185,80,.15); color: var(--green); }
+  .badge.sell { background: rgba(248,81,73,.15); color: var(--red); }
+  .badge.hold { background: rgba(139,148,158,.15); color: var(--muted); }
+  .badge.mode { background: rgba(88,166,255,.15); color: var(--blue); }
+  .badge.live { background: rgba(248,81,73,.15); color: var(--red); }
+  .toggles { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pair-toggle { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+  .switch { position: relative; width: 36px; height: 20px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; cursor: pointer; inset: 0; background: var(--border); border-radius: 20px; transition: .2s; }
+  .slider:before { content: ""; position: absolute; height: 14px; width: 14px; left: 3px; bottom: 3px; background: var(--text); border-radius: 50%; transition: .2s; }
+  input:checked + .slider { background: var(--green); }
+  input:checked + .slider:before { transform: translateX(16px); }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  button { background: var(--blue); color: #fff; border: none; border-radius: 8px; padding: 8px 16px; cursor: pointer; font-size: .85rem; }
+  button.warn { background: var(--yellow); }
+  input[type=text] { background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 8px 10px; font-size: .85rem; }
+  .error { background: rgba(248,81,73,.1); border: 1px solid var(--red); color: var(--red); border-radius: 8px; padding: 10px; margin-bottom: 16px; font-size: .85rem; display: none; }
+</style>
+</head>
+<body>
+  <h1>🤖 Coinstore Trading Bot</h1>
+  <div class="sub" id="meta">chargement…</div>
+  <div class="error" id="error"></div>
+
+  <div class="grid">
+    <div class="card"><div class="label">Équité totale</div><div class="value" id="equity">—</div></div>
+    <div class="card"><div class="label">Solde USDT</div><div class="value" id="usdt">—</div></div>
+    <div class="card"><div class="label">P&L réalisé</div><div class="value" id="pnl">—</div></div>
+    <div class="card"><div class="label">Trades gagnés / perdus</div><div class="value" id="winloss">—</div></div>
+  </div>
+
+  <section>
+    <h2>Paires — activer / désactiver</h2>
+    <div class="toggles" id="pairs"></div>
+    <div class="row" style="margin-top:12px">
+      <input type="text" id="newPair" placeholder="Ajouter une paire (ex: DOGEUSDT)">
+      <button onclick="addPair()">Ajouter</button>
+      <button class="warn" id="pauseBtn" onclick="togglePause()">⏸ Pause</button>
+    </div>
+  </section>
+
+  <section id="mmSection" style="display:none">
+    <h2>📈 Market Making</h2>
+    <div id="mmAlert" class="muted" style="font-size:.85rem; margin-bottom:10px"></div>
+    <div id="mmPairs"></div>
+  </section>
+
+  <section>
+    <h2>💼 Compte Coinstore (réel)</h2>
+    <div id="accountStatus" class="muted" style="font-size:.85rem; margin-bottom:10px">connexion…</div>
+    <div id="accountContent" style="display:none">
+      <table style="margin-bottom:14px">
+        <thead><tr><th>Devise</th><th>Disponible</th><th>Gelé (ordres)</th><th>Valeur USDT</th></tr></thead>
+        <tbody id="holdings"></tbody>
+      </table>
+      <h2 style="margin-top:4px">Ordres en attente</h2>
+      <table>
+        <thead><tr><th>Paire</th><th>Côté</th><th>Type</th><th>Prix</th><th>Quantité</th><th>Exécuté</th><th></th></tr></thead>
+        <tbody id="openOrders"><tr><td colspan="7" class="muted">Aucun ordre en attente</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Positions ouvertes</h2>
+    <table>
+      <thead><tr><th>Paire</th><th>Quantité</th><th>Prix d'entrée</th><th>Prix actuel</th><th>P&L latent</th><th>%</th></tr></thead>
+      <tbody id="positions"><tr><td colspan="6" class="muted">Aucune position</td></tr></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Derniers signaux</h2>
+    <table>
+      <thead><tr><th>Paire</th><th>Signal</th><th>RSI</th><th>Prix</th><th>Raison</th></tr></thead>
+      <tbody id="signals"><tr><td colspan="5" class="muted">En attente d'analyse…</td></tr></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Historique des trades</h2>
+    <table>
+      <thead><tr><th>Date</th><th>Paire</th><th>Côté</th><th>Prix</th><th>Montant</th><th>P&L</th><th>Raison</th></tr></thead>
+      <tbody id="trades"><tr><td colspan="7" class="muted">Aucun trade</td></tr></tbody>
+    </table>
+  </section>
+
+<script>
+let paused = false;
+const fmt = (n, d = 2) => n == null ? "—" : Number(n).toLocaleString("fr-FR", { maximumFractionDigits: d });
+const cls = n => n > 0 ? "pos" : n < 0 ? "neg" : "";
+
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    paused = s.paused;
+    const tick = s.last_tick ? new Date(s.last_tick * 1000).toLocaleTimeString("fr-FR") : "jamais";
+    document.getElementById("meta").innerHTML =
+      `<span class="badge mode ${s.mode === "live" ? "live" : ""}">${s.mode.toUpperCase()}</span>
+       ${s.paused ? " ⏸ EN PAUSE —" : ""} dernière analyse : ${tick} · rafraîchi toutes les ${s.poll_seconds}s`;
+    document.getElementById("pauseBtn").textContent = paused ? "▶️ Reprendre" : "⏸ Pause";
+
+    const err = document.getElementById("error");
+    err.style.display = s.last_error ? "block" : "none";
+    err.textContent = s.last_error ? "⚠️ " + s.last_error : "";
+
+    document.getElementById("equity").textContent = fmt(s.equity) + " $";
+    document.getElementById("usdt").textContent = fmt(s.usdt) + " $";
+    const pnlEl = document.getElementById("pnl");
+    pnlEl.textContent = (s.realized_pnl >= 0 ? "+" : "") + fmt(s.realized_pnl) + " $";
+    pnlEl.className = "value " + cls(s.realized_pnl);
+    document.getElementById("winloss").textContent = `${s.wins} / ${s.losses}`;
+
+    document.getElementById("pairs").innerHTML = Object.entries(s.pairs).map(([sym, on]) => `
+      <div class="pair-toggle"><span>${sym}</span>
+        <label class="switch"><input type="checkbox" ${on ? "checked" : ""}
+          onchange="togglePair('${sym}', this.checked)"><span class="slider"></span></label>
+      </div>`).join("");
+
+    document.getElementById("positions").innerHTML = s.positions.length
+      ? s.positions.map(p => `<tr><td>${p.symbol}</td><td>${fmt(p.qty, 6)}</td>
+          <td>${fmt(p.entry_price, 6)}</td><td>${fmt(p.current_price, 6)}</td>
+          <td class="${cls(p.unrealized_pnl)}">${p.unrealized_pnl == null ? "—" : (p.unrealized_pnl >= 0 ? "+" : "") + fmt(p.unrealized_pnl)} $</td>
+          <td class="${cls(p.change_pct)}">${p.change_pct == null ? "—" : fmt(p.change_pct)}%</td></tr>`).join("")
+      : '<tr><td colspan="6" class="muted">Aucune position</td></tr>';
+
+    const sigs = Object.entries(s.signals);
+    document.getElementById("signals").innerHTML = sigs.length
+      ? sigs.map(([sym, g]) => `<tr><td>${sym}</td>
+          <td><span class="badge ${g.action.toLowerCase()}">${g.action}</span></td>
+          <td>${fmt(g.rsi, 1)}</td><td>${fmt(g.price, 6)}</td><td class="muted">${g.reason}</td></tr>`).join("")
+      : '<tr><td colspan="5" class="muted">En attente d\'analyse…</td></tr>';
+
+    const trades = await (await fetch("/api/trades?limit=30")).json();
+    document.getElementById("trades").innerHTML = trades.length
+      ? trades.map(t => `<tr><td class="muted">${new Date(t.ts * 1000).toLocaleString("fr-FR")}</td>
+          <td>${t.symbol}</td><td><span class="badge ${t.side.toLowerCase()}">${t.side}</span></td>
+          <td>${fmt(t.price, 6)}</td><td>${fmt(t.amount_usdt)} $</td>
+          <td class="${cls(t.pnl)}">${t.pnl == null ? "—" : (t.pnl >= 0 ? "+" : "") + fmt(t.pnl) + " $"}</td>
+          <td class="muted">${t.reason || ""}</td></tr>`).join("")
+      : '<tr><td colspan="7" class="muted">Aucun trade</td></tr>';
+  } catch (e) { console.error(e); }
+}
+
+async function refreshMM() {
+  try {
+    const m = await (await fetch("/api/mm")).json();
+    const section = document.getElementById("mmSection");
+    if (!m.enabled) { section.style.display = "none"; return; }
+    section.style.display = "block";
+
+    const alertEl = document.getElementById("mmAlert");
+    if (m.halted) alertEl.innerHTML = `<span class="neg">🛑 ARRÊTÉ — ${m.halted}</span>`;
+    else if (m.paused) alertEl.innerHTML = "⏸ En pause — quotes retirées";
+    else alertEl.innerHTML = `🟢 Actif · cycle toutes les ${m.refresh_seconds}s`;
+
+    document.getElementById("mmPairs").innerHTML = Object.entries(m.pairs).map(([sym, p]) => {
+      const quotes = p.quotes.length
+        ? p.quotes.map(q => `<tr>
+            <td><span class="badge ${q.side.toLowerCase()}">${q.side}</span> N${q.level}</td>
+            <td>${fmt(q.price, 8)}</td><td>${fmt(q.qty, 4)}</td>
+            <td class="muted">${fmt(q.price * q.qty)} $</td></tr>`).join("")
+        : '<tr><td colspan="4" class="muted">Aucune quote posée</td></tr>';
+      return `
+      <div style="margin-bottom:14px">
+        <div class="row" style="margin-bottom:8px">
+          <b>${sym}</b> <span class="muted">mid ${fmt(p.mid, 8)}</span>
+          ${p.vol_paused ? '<span class="badge hold">⚡️ pause volatilité</span>' : ""}
+        </div>
+        <div class="grid" style="margin-bottom:10px">
+          <div class="card"><div class="label">Équité MM</div>
+            <div class="value">${fmt(p.equity)} $</div></div>
+          <div class="card"><div class="label">Inventaire (${fmt(p.inventory_pct, 0)}%)</div>
+            <div class="value" style="font-size:1rem">${fmt(p.base_qty, 4)} + ${fmt(p.usdt)} $</div></div>
+          <div class="card"><div class="label">P&L jour</div>
+            <div class="value ${cls(p.day_pnl)}">${(p.day_pnl >= 0 ? "+" : "") + fmt(p.day_pnl, 4)} $</div></div>
+          <div class="card"><div class="label">P&L total · fills jour</div>
+            <div class="value ${cls(p.total_pnl)}" style="font-size:1rem">
+              ${(p.total_pnl >= 0 ? "+" : "") + fmt(p.total_pnl, 4)} $ · ${p.fills_today}</div></div>
+        </div>
+        <table>
+          <thead><tr><th>Quote</th><th>Prix</th><th>Quantité</th><th>Montant</th></tr></thead>
+          <tbody>${quotes}</tbody>
+        </table>
+      </div>`;
+    }).join("");
+  } catch (e) { console.error(e); }
+}
+
+async function refreshAccount() {
+  try {
+    const a = await (await fetch("/api/account")).json();
+    const statusEl = document.getElementById("accountStatus");
+    const content = document.getElementById("accountContent");
+    if (!a.connected) {
+      statusEl.innerHTML = "⚪️ Non connecté — " + (a.error || "");
+      content.style.display = "none";
+      return;
+    }
+    statusEl.innerHTML = `🟢 Connecté — valeur totale estimée : <b>${fmt(a.total_value_usdt)} $</b>`;
+    content.style.display = "block";
+
+    document.getElementById("holdings").innerHTML = a.holdings.length
+      ? a.holdings.map(h => `<tr><td><b>${h.currency}</b></td>
+          <td>${fmt(h.available, 6)}</td>
+          <td class="${h.frozen > 0 ? "muted" : ""}">${fmt(h.frozen, 6)}</td>
+          <td>${h.value_usdt == null ? "—" : fmt(h.value_usdt) + " $"}</td></tr>`).join("")
+      : '<tr><td colspan="4" class="muted">Aucun solde</td></tr>';
+
+    document.getElementById("openOrders").innerHTML = a.open_orders.length
+      ? a.open_orders.map(o => `<tr><td>${o.symbol}</td>
+          <td><span class="badge ${(o.side || "").toLowerCase()}">${o.side}</span></td>
+          <td>${o.ordType || ""}</td><td>${fmt(o.price, 8)}</td>
+          <td>${fmt(o.qty, 4)}</td><td class="muted">${fmt(o.filled, 4)}</td>
+          <td><button class="warn" style="padding:3px 10px; font-size:.75rem"
+            onclick="cancelOrder('${o.symbol}', ${o.ordId})">Annuler</button></td></tr>`).join("")
+      : '<tr><td colspan="7" class="muted">Aucun ordre en attente</td></tr>';
+  } catch (e) { console.error(e); }
+}
+
+async function cancelOrder(symbol, ordId) {
+  if (!confirm(`Annuler l'ordre ${ordId} sur ${symbol} ? (action réelle sur ton compte)`)) return;
+  const r = await fetch("/api/orders/cancel", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ symbol, ordId }) });
+  if (!r.ok) { const d = await r.json(); alert(d.detail || "Erreur"); }
+  refreshAccount();
+}
+
+async function togglePair(symbol, active) {
+  await fetch("/api/pairs", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ symbol, active }) });
+  refresh();
+}
+
+async function addPair() {
+  const input = document.getElementById("newPair");
+  const symbol = input.value.trim().toUpperCase();
+  if (!symbol) return;
+  const r = await fetch("/api/pairs/add", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ symbol }) });
+  if (!r.ok) { const d = await r.json(); alert(d.detail || "Erreur"); return; }
+  input.value = "";
+  refresh();
+}
+
+async function togglePause() {
+  await fetch(paused ? "/api/resume" : "/api/pause", { method: "POST" });
+  refresh();
+}
+
+refresh();
+refreshAccount();
+refreshMM();
+setInterval(refresh, 5000);
+setInterval(refreshAccount, 15000);
+setInterval(refreshMM, 5000);
+</script>
+</body>
+</html>
